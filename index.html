@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Easy - تعلم الإنجليزية</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="m-0 p-0">
+    <div id="app"></div>
+    <script>
+        const state = {
+            words: JSON.parse(localStorage.getItem('easyWords') || '[]'),
+            reviewList: JSON.parse(localStorage.getItem('easyReview') || '[]'),
+            errorList: JSON.parse(localStorage.getItem('easyErrors') || '[]'),
+            stats: JSON.parse(localStorage.getItem('easyStats') || '{"correct":0,"wrong":0}'),
+            darkMode: JSON.parse(localStorage.getItem('easyDarkMode') || 'false'),
+            currentPage: 'add',
+            sidebarOpen: false,
+            englishWord: '',
+            arabicWord: '',
+            showError: false,
+            currentQuestion: null,
+            userAnswer: '',
+            answerStatus: null,
+            shuffledWords: [],
+            currentIndex: 0,
+            quizDirection: 'random',
+            showFormatConfirm: false
+        };
+
+        function save() {
+            localStorage.setItem('easyWords', JSON.stringify(state.words));
+            localStorage.setItem('easyReview', JSON.stringify(state.reviewList));
+            localStorage.setItem('easyErrors', JSON.stringify(state.errorList));
+            localStorage.setItem('easyStats', JSON.stringify(state.stats));
+            localStorage.setItem('easyDarkMode', JSON.stringify(state.darkMode));
+        }
+
+        function addWord() {
+            if (!state.englishWord.trim() || !state.arabicWord.trim()) {
+                state.showError = true;
+                render();
+                setTimeout(() => { state.showError = false; render(); }, 2000);
+                return;
+            }
+            state.words.push({ id: Date.now(), english: state.englishWord.trim(), arabic: state.arabicWord.trim() });
+            state.englishWord = '';
+            state.arabicWord = '';
+            save();
+            render();
+        }
+
+        function delWord(id) {
+            state.words = state.words.filter(w => w.id !== id);
+            state.reviewList = state.reviewList.filter(w => w.id !== id);
+            state.errorList = state.errorList.filter(w => w.id !== id);
+            save();
+            render();
+        }
+
+        function delAll() {
+            if (confirm('هل أنت متأكد من حذف جميع الكلمات؟')) {
+                state.words = [];
+                save();
+                render();
+            }
+        }
+
+        function delReview() {
+            if (confirm('هل أنت متأكد من حذف قائمة المراجعة؟')) {
+                state.reviewList = [];
+                save();
+                render();
+            }
+        }
+
+        function delErrors() {
+            if (confirm('هل أنت متأكد من حذف قائمة الأخطاء؟')) {
+                state.errorList = [];
+                save();
+                render();
+            }
+        }
+
+        function reset() {
+            localStorage.clear();
+            state.words = [];
+            state.reviewList = [];
+            state.errorList = [];
+            state.stats = { correct: 0, wrong: 0 };
+            state.currentQuestion = null;
+            state.currentPage = 'add';
+            state.showFormatConfirm = false;
+            state.sidebarOpen = false;
+            render();
+        }
+
+        function shuffle(arr) {
+            const a = [...arr];
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
+
+        function startQuiz(type) {
+            let words = type === 'all' ? state.words : type === 'errors' ? state.errorList : state.reviewList;
+            if (words.length === 0) {
+                alert('لا توجد كلمات للاختبار!');
+                return;
+            }
+            state.shuffledWords = shuffle(words);
+            state.currentIndex = 0;
+            genQ(0);
+        }
+
+        function genQ(i) {
+            if (i >= state.shuffledWords.length) {
+                alert('انتهى الاختبار! 🎉');
+                state.currentQuestion = null;
+                render();
+                return;
+            }
+            const w = state.shuffledWords[i];
+            const dir = state.quizDirection === 'random' ? (Math.random() > 0.5 ? 'en-ar' : 'ar-en') : state.quizDirection;
+            state.currentQuestion = {
+                ...w,
+                direction: dir,
+                question: dir === 'en-ar' ? w.english : w.arabic,
+                correctAnswer: dir === 'en-ar' ? w.arabic : w.english
+            };
+            state.userAnswer = '';
+            state.answerStatus = null;
+            render();
+        }
+
+        function check() {
+            if (!state.userAnswer.trim()) return;
+            const correct = state.userAnswer.trim().toLowerCase() === state.currentQuestion.correctAnswer.toLowerCase();
+            if (correct) {
+                state.answerStatus = 'correct';
+                state.stats.correct++;
+                save();
+                render();
+                setTimeout(() => { next(); }, 1500);
+            } else {
+                state.answerStatus = 'wrong';
+                state.stats.wrong++;
+                if (!state.errorList.some(w => w.id === state.currentQuestion.id)) {
+                    state.errorList.push({ id: state.currentQuestion.id, english: state.currentQuestion.english, arabic: state.currentQuestion.arabic });
+                }
+                save();
+                render();
+            }
+        }
+
+        function addRev() {
+            if (!state.reviewList.some(w => w.id === state.currentQuestion.id)) {
+                state.reviewList.push({ id: state.currentQuestion.id, english: state.currentQuestion.english, arabic: state.currentQuestion.arabic });
+                save();
+            }
+            next();
+        }
+
+        function next() {
+            state.currentIndex++;
+            genQ(state.currentIndex);
+        }
+
+        function delRev(id) {
+            state.reviewList = state.reviewList.filter(w => w.id !== id);
+            save();
+            render();
+        }
+
+        function render() {
+            const bg = state.darkMode ? 'bg-gray-900' : 'bg-gradient-to-br from-purple-50 to-pink-50';
+            const card = state.darkMode ? 'bg-gray-800 text-white' : 'bg-white text-gray-800';
+            const inp = state.darkMode ? 'bg-gray-700 text-white border-gray-600' : 'bg-white border-gray-300';
+            
+            document.getElementById('app').innerHTML = `
+<div class="${bg} min-h-screen">
+  <header class="${state.darkMode ? 'bg-gray-800' : 'bg-white'} shadow-md sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+      <button onclick="state.sidebarOpen=!state.sidebarOpen;render()" class="p-2 rounded-lg ${state.darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'}">
+        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      </button>
+      <h1 class="text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">Easy</h1>
+      <button onclick="state.darkMode=!state.darkMode;save();render()" class="p-2 rounded-lg ${state.darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'}">
+        ${state.darkMode ? '<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>' : '<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'}
+      </button>
+    </div>
+  </header>
+  ${state.sidebarOpen ? `
+  <div class="fixed inset-0 z-40" onclick="state.sidebarOpen=false;render()">
+    <div class="absolute inset-0 bg-black opacity-50"></div>
+    <div class="absolute right-0 top-0 h-full w-64 ${state.darkMode ? 'bg-gray-800' : 'bg-white'} shadow-xl p-4" onclick="event.stopPropagation()">
+      <h2 class="text-xl font-bold ${state.darkMode ? 'text-white' : 'text-gray-800'} text-center mb-6">القائمة</h2>
+      <button onclick="state.currentPage='add';state.sidebarOpen=false;render()" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg mb-2 ${state.currentPage === 'add' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white' : (state.darkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-700 hover:bg-gray-100')}">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14m-7-7h14"/></svg>
+        <span class="flex-1 text-right">إضافة كلمات</span>
+      </button>
+      <button onclick="state.currentPage='quiz';state.sidebarOpen=false;render()" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg mb-2 ${state.currentPage === 'quiz' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white' : (state.darkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-700 hover:bg-gray-100')}">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span class="flex-1 text-right">الاختبار العادي</span>
+      </button>
+      <button onclick="state.currentPage='errors';state.sidebarOpen=false;render()" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg mb-2 ${state.currentPage === 'errors' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white' : (state.darkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-700 hover:bg-gray-100')}">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        <span class="flex-1 text-right">اختبار الأخطاء</span>
+        ${state.errorList.length > 0 ? `<span class="bg-red-500 text-white text-xs px-2 py-1 rounded-full">${state.errorList.length}</span>` : ''}
+      </button>
+      <button onclick="state.currentPage='review';state.sidebarOpen=false;render()" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg mb-2 ${state.currentPage === 'review' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white' : (state.darkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-700 hover:bg-gray-100')}">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5m-7-5.764l6.47-6.47a2 2 0 0 1 2.828 0l1.413 1.414a2 2 0 0 1 0 2.828L9.236 21"/></svg>
+        <span class="flex-1 text-right">اختبار المراجعة</span>
+        ${state.reviewList.length > 0 ? `<span class="bg-red-500 text-white text-xs px-2 py-1 rounded-full">${state.reviewList.length}</span>` : ''}
+      </button>
+      <div class="pt-4 border-t ${state.darkMode ? 'border-gray-700' : 'border-gray-300'}">
+        <button onclick="state.showFormatConfirm=true;render()" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg bg-red-500 hover:bg-red-600 text-white">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6m16 10v-6h-6M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+          <span class="flex-1 text-right">إعادة ضبط كاملة</span>
+        </button>
+      </div>
+    </div>
+  </div>` : ''}
+  ${state.showFormatConfirm ? `
+  <div class="fixed inset-0 z-50 flex items-center justify-center p-4" onclick="state.showFormatConfirm=false;render()">
+    <div class="absolute inset-0 bg-black opacity-50"></div>
+    <div class="relative ${card} rounded-2xl shadow-2xl p-6 max-w-md w-full" onclick="event.stopPropagation()">
+      <div class="text-center mb-6">
+        <div class="text-6xl mb-4">⚠️</div>
+        <h3 class="text-2xl font-bold mb-2">تحذير!</h3>
+        <p class="text-lg opacity-75">سيتم حذف جميع البيانات بشكل نهائي:</p>
+        <ul class="mt-4 text-right space-y-2 opacity-75">
+          <li>• جميع الكلمات المضافة</li>
+          <li>• قائمة المراجعة</li>
+          <li>• قائمة الأخطاء</li>
+          <li>• الإحصائيات</li>
+        </ul>
+        <p class="mt-4 font-bold text-red-600">هل أنت متأكد من المتابعة؟</p>
+      </div>
+      <div class="flex gap-3">
+        <button onclick="reset()" class="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-lg font-bold text-lg">موافق</button>
+        <button onclick="state.showFormatConfirm=false;render()" class="flex-1 py-3 rounded-lg font-bold text-lg ${state.darkMode ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-800'}">إلغاء</button>
+      </div>
+    </div>
+  </div>` : ''}
+  <main class="max-w-7xl mx-auto px-4 py-8">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+      <div class="${card} p-4 rounded-xl shadow-lg text-center">
+        <div class="text-3xl font-bold text-purple-600">${state.words.length}</div>
+        <div class="text-sm mt-1 opacity-75">إجمالي الكلمات</div>
+      </div>
+      <div class="${card} p-4 rounded-xl shadow-lg text-center">
+        <div class="text-3xl font-bold text-green-600">${state.stats.correct}</div>
+        <div class="text-sm mt-1 opacity-75">إجابات صحيحة</div>
+      </div>
+      <div class="${card} p-4 rounded-xl shadow-lg text-center">
+        <div class="text-3xl font-bold text-red-600">${state.stats.wrong}</div>
+        <div class="text-sm mt-1 opacity-75">إجابات خاطئة</div>
+      </div>
+      <div class="${card} p-4 rounded-xl shadow-lg text-center">
+        <div class="text-3xl font-bold text-orange-600">${state.reviewList.length}</div>
+        <div class="text-sm mt-1 opacity-75">للمراجعة</div>
+      </div>
+    </div>
+    ${state.currentPage === 'add' ? `
+    <div class="${card} p-6 rounded-xl shadow-lg">
+      <h2 class="text-2xl font-bold mb-6 text-center">➕ إضافة كلمات جديدة</h2>
+      <div class="space-y-4 mb-6">
+        <input type="text" id="eng" placeholder="الكلمة بالإنجليزي" class="w-full p-3 rounded-lg border-2 ${state.showError && !state.englishWord.trim() ? 'border-red-500' : ''} ${inp}" value="${state.englishWord}" oninput="state.englishWord=this.value" onkeypress="if(event.key==='Enter')addWord()">
+        <input type="text" id="ara" placeholder="المعنى بالعربي" class="w-full p-3 rounded-lg border-2 ${state.showError && !state.arabicWord.trim() ? 'border-red-500' : ''} ${inp}" value="${state.arabicWord}" oninput="state.arabicWord=this.value" onkeypress="if(event.key==='Enter')addWord()">
+        ${state.showError ? '<div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">⚠️ يجب ملء جميع الحقول!</div>' : ''}
+        <div class="flex gap-3">
+          <button onclick="addWord()" class="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white py-3 rounded-lg font-bold">إضافة الكلمة</button>
+          <button onclick="delAll()" class="bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-lg">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+        </div>
+      </div>
+      ${state.words.length > 0 ? `
+      <div class="mt-8">
+        <h3 class="text-xl font-bold mb-4">الكلمات المضافة (${state.words.length})</h3>
+        <div class="space-y-2 max-h-96 overflow-y-auto">
+          ${state.words.map(w => `
+          <div class="p-3 rounded-lg ${state.darkMode ? 'bg-gray-700' : 'bg-gray-100'} flex justify-between items-center">
+            <div class="flex items-center gap-3">
+              <span class="font-bold text-lg">${w.english}</span>
+              <span class="opacity-50">→</span>
+              <span class="text-sm opacity-75">${w.arabic}</span>
+            </div>
+            <button onclick="delWord(${w.id})" class="p-2 rounded-lg ${state.darkMode ? 'text-red-400 hover:bg-red-900' : 'text-red-500 hover:bg-red-100'}">
+              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+          `).join('')}
+        </div>
+      </div>` : ''}
+    </div>` : ''}
+    ${state.currentPage === 'quiz' || state.currentPage === 'errors' || state.currentPage === 'review' ? `
+    <div class="${card} p-6 rounded-xl shadow-lg">
+      ${!state.currentQuestion ? `
+      <div class="text-center">
+        <h2 class="text-2xl font-bold mb-6">
+          ${state.currentPage === 'quiz' ? '📝 الاختبار العادي' : state.currentPage === 'errors' ? '❌ اختبار الأخطاء' : '📌 اختبار المراجعة'}
+        </h2>
+        <div class="mb-6">
+          <p class="text-sm mb-3 opacity-75">اختر اتجاه الاختبار:</p>
+          <div class="flex gap-3 justify-center flex-wrap">
+            <button onclick="state.quizDirection='random';render()" class="px-6 py-3 rounded-lg font-bold ${state.quizDirection === 'random' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white' : (state.darkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-gray-200 hover:bg-gray-300')}">🔀 عشوائي</button>
+            <button onclick="state.quizDirection='en-ar';render()" class="px-6 py-3 rounded-lg font-bold ${state.quizDirection === 'en-ar' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white' : (state.darkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-gray-200 hover:bg-gray-300')}">🇬🇧 → 🇸🇦</button>
+            <button onclick="state.quizDirection='ar-en';render()" class="px-6 py-3 rounded-lg font-bold ${state.quizDirection === 'ar-en' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white' : (state.darkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-gray-200 hover:bg-gray-300')}">🇸🇦 → 🇬🇧</button>
+          </div>
+        </div>
+        <button onclick="startQuiz('${state.currentPage === 'quiz' ? 'all' : state.currentPage}')" class="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-8 py-4 rounded-lg font-bold text-lg">ابدأ الاختبار</button>
+        ${state.currentPage === 'errors' && state.errorList.length > 0 ? '<button onclick="delErrors()" class="mt-4 bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-lg font-bold">حذف جميع الأخطاء</button>' : ''}
+        ${state.currentPage === 'review' ? `
+        <div class="mt-8">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="text-xl font-bold">قائمة المراجعة (${state.reviewList.length})</h3>
+            ${state.reviewList.length > 0 ? '<button onclick="delReview()" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm">حذف الكل</button>' : ''}
+          </div>
+          <div class="space-y-2">
+            ${state.reviewList.map(w => `
+            <div class="p-3 rounded-lg ${state.darkMode ? 'bg-gray-700' : 'bg-gray-100'} flex justify-between items-center">
+              <div>
+                <span class="font-bold">${w.english}</span>
+                <span class="text-sm opacity-75 mr-3">${w.arabic}</span>
+              </div>
+              <button onclick="delRev(${w.id})" class="text-red-500 hover:text-red-700">
+                <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            `).join('')}
+          </div>
+        </div>` : ''}
+      </div>` : `
+      <div>
+        <div class="text-center mb-8">
+          <div class="inline-block px-4 py-2 rounded-full text-sm ${state.darkMode ? 'bg-gray-700' : 'bg-gray-200'} mb-4">السؤال ${state.currentIndex + 1} من ${state.shuffledWords.length}</div>
+          <h2 class="text-3xl font-bold mb-2">${state.currentQuestion.question}</h2>
+          <p class="text-sm opacity-75">${state.currentQuestion.direction === 'en-ar' ? 'اكتب المعنى بالعربي' : 'اكتب الكلمة بالإنجليزي'}</p>
+        </div>
+        ${state.answerStatus === null ? `
+        <div class="space-y-4">
+          <input type="text" id="ans" placeholder="اكتب إجابتك هنا..." class="w-full p-4 rounded-lg border-2 ${inp} text-lg" value="${state.userAnswer}" oninput="state.userAnswer=this.value" onkeypress="if(event.key==='Enter')check()" autofocus>
+          <button onclick="check()" class="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white py-4 rounded-lg font-bold text-lg">تحقق من الإجابة</button>
+        </div>` : state.answerStatus === 'correct' ? `
+        <div class="text-center">
+          <div class="bg-green-100 border-2 border-green-500 text-green-700 px-6 py-8 rounded-lg text-xl font-bold">✅ إجابة صحيحة! أحسنت</div>
+        </div>` : `
+        <div class="space-y-4">
+          <div class="bg-red-100 border-2 border-red-500 text-red-700 px-6 py-4 rounded-lg">
+            <div class="font-bold text-lg mb-2">❌ إجابة خاطئة</div>
+            <div>الإجابة الصحيحة: <span class="font-bold">${state.currentQuestion.correctAnswer}</span></div>
+          </div>
+          <div class="flex gap-3">
+            <button onclick="addRev()" class="flex-1 bg-orange-500 hover:bg-orange-600 text-white py-3 rounded-lg font-bold">📌 أضف للمراجعة</button>
+            <button onclick="next()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-3 rounded-lg font-bold">تخطي ⏭</button>
+          </div>
+        </div>`}
+      </div>`}
+    </div>` : ''}
+  </main>
+</div>`;
+        }
+
+        render();
+    </script>
+</body>
+</html>
